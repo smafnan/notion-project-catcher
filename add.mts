@@ -186,6 +186,19 @@ function formPage(key: string, msg = "") {
 </form><p style="color:#9a9">${msg}</p></body>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
 
+// One-click bookmarklet mode (pop=1): a self-closing confirmation popup, like /park.
+function esc(s: string) { return (s || "").replace(/[<>&"]/g, c => (({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" } as Record<string, string>)[c])); }
+function popup(ok: boolean, head: string, line: string, autoMs = 1600) {
+  const bg = ok ? "#0f172a" : "#7f1d1d";
+  const auto = ok ? `<scr` + `ipt>setTimeout(function(){try{window.close()}catch(e){}},${autoMs})</scr` + `ipt>` : "";
+  return new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Link Catcher</title><body style="margin:0;font-family:-apple-system,sans-serif;background:${bg};color:#eee;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;text-align:center;padding:16px">
+<div style="font-size:20px;margin-bottom:8px">${head}</div>
+<div style="font-size:14px;opacity:.9;max-width:360px">${esc(line)}</div>
+<div style="font-size:12px;opacity:.5;margin-top:10px">${ok ? "closes itself — or close this tab" : "close this and try again"}</div>
+${auto}</body>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+}
+
 export default async (req: Request) => {
   const u = new URL(req.url);
   const params: Record<string, string> = Object.fromEntries(u.searchParams);
@@ -203,9 +216,11 @@ export default async (req: Request) => {
 
   const TOKEN = Netlify.env.get("NOTION_TOKEN") || "";
   const wantsUi = params.ui === "1";
+  const wantsPop = params.pop === "1";
   const reply = (ok: boolean, message: string) =>
-    wantsUi ? formPage(params.key, (ok ? "✅ " : "❌ ") + message)
-            : Response.json({ ok, message }, { status: ok ? 200 : 500 });
+    wantsPop ? popup(ok, ok ? "✅ Added to Project Dashboard" : "❌ Couldn’t add", message, 1600)
+    : wantsUi ? formPage(params.key, (ok ? "✅ " : "❌ ") + message)
+    : Response.json({ ok, message }, { status: ok ? 200 : 500 });
 
   if (!TOKEN) return reply(false, "NOTION_TOKEN env var is not set in Netlify (Site settings → Environment variables).");
 
@@ -244,13 +259,15 @@ export default async (req: Request) => {
       return reply(true, `Already in the dashboard as “${t}” — skipped.`);
     }
 
-    // 4. create row
+    // 4. create row (prepend the user's typed comment to Notes, if any)
+    const userNote = (params.note || "").trim();
     const props: Record<string, unknown> = {
       Project: { title: [{ text: { content: row.Project.slice(0, 200) } }] },
       Category: sel(CAT_NAMES[row.Category] ?? row.Category),
       Priority: sel(PRI_NAMES[row.Priority] ?? row.Priority),
       Status: sel(row.Status), Type: sel(row.Type),
-      Notes: txt(row.Notes), "Next Action": txt(row["Next Action"]),
+      Notes: txt(userNote ? userNote + (row.Notes ? " · " + row.Notes : "") : row.Notes),
+      "Next Action": txt(row["Next Action"]),
     };
     if (row.URL) props.URL = { url: row.URL };
     if (row.GitHub) props.GitHub = { url: row.GitHub };

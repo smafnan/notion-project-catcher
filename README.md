@@ -48,4 +48,17 @@ Make an iOS Shortcut (or Android "HTTP Shortcuts") that POSTs `{key,url}` to `/a
 No secrets live in this repo — the Notion token and access key are read from environment
 variables at runtime (`Netlify.env.get`). Database IDs are not sensitive on their own.
 
+## One-click bookmarklet (with a comment)
+Prefer a button over the paste box? Make a bookmark that fires the current tab's URL at this
+endpoint. Add `&pop=1` for a tidy self-closing confirmation popup, and `&note=<text>` to
+attach your own comment — it's saved to the row's **Notes** field:
+
+```
+GET /add?key=<CATCHER_KEY>&url=<link>&note=<your comment>&pop=1
+```
+
+The bundled bookmarklet opens a small window showing what it caught plus a comment box:
+**Enter** saves with your comment, **Esc** saves without. Your iPhone POST shortcut is
+unaffected (it uses the JSON response).
+
 MIT © Afnan
